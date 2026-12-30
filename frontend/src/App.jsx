@@ -14,6 +14,7 @@ const fallbackProducts = [
 export default function App() {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(['All', 'Necklaces', 'Earrings', 'Rings', 'Bracelets']);
+  const [adminCategories, setAdminCategories] = useState([]);
   const [category, setCategory] = useState('All');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState('home');
@@ -22,7 +23,7 @@ export default function App() {
   const [mobileMenu, setMobileMenu] = useState(false);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
-  const [form, setForm] = useState({ name: '', price: '', image: '', description: '', category_id: 1 });
+  const [form, setForm] = useState({ name: '', price: '', image: '', description: '', category_id: '' });
   const [checkout, setCheckout] = useState({ customer_name: '', phone: '', address: '' });
 
   const loadProducts = async () => {
@@ -40,7 +41,13 @@ export default function App() {
 
   useEffect(() => { loadProducts(); }, [category, search]);
   useEffect(() => {
-    fetch(`${API}/categories`).then(r => r.json()).then(data => setCategories(['All', ...data.map(c => c.name)])).catch(() => {});
+    fetch(`${API}/categories`)
+      .then(r => { if (!r.ok) throw new Error('Could not load categories'); return r.json(); })
+      .then(data => {
+        setAdminCategories(data);
+        setCategories(['All', ...data.map(c => c.name)]);
+        if (data.length) setForm(current => ({ ...current, category_id: data[0].id }));
+      }).catch(console.error);
   }, []);
 
   const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
@@ -88,7 +95,7 @@ export default function App() {
       if (!response.ok) throw new Error('API rejected the product. Check required fields and database.');
       setNotice(editing ? 'Product updated.' : 'Product created.');
       setEditing(null);
-      setForm({ name: '', price: '', image: '', description: '', category_id: 1 });
+      setForm({ name: '', price: '', image: '', description: '', category_id: adminCategories[0]?.id ?? '' });
       await loadProducts();
     } catch (error) { setNotice(`${error.message} (demo fallback is read-only)`); }
     setTimeout(() => setNotice(''), 3500);
@@ -107,7 +114,7 @@ export default function App() {
 
   const editProduct = (product) => {
     setEditing(product.id);
-    setForm({ name: product.name, price: product.price, image: product.image, description: product.description || '', category_id: product.category_id || 1 });
+    setForm({ name: product.name, price: product.price, image: product.image, description: product.description || '', category_id: product.category_id ?? '' });
     window.scrollTo(0, 0);
   };
 
@@ -138,7 +145,7 @@ export default function App() {
 
       {page === 'home' && <>
         <section className="hero">
-          <div className="hero-copy"><span className="eyebrow">THE ART OF EVERYDAY ELEGANCE</span><h1>Pieces to keep.<br/><em>Moments to cherish.</em></h1><p>Jewellery that feels like you. Thoughtfully chosen, beautifully timeless, made to shine with every version of yourself.</p><button className="button dark" onClick={() => document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' })}>Discover the collection <ArrowRight size={16}/></button></div>
+          <div className="hero-copy"><span className="eyebrow">THE ART OF EVERYDAY ELEGANCE</span><h1>Pieces to keep. <em>Moments to cherish.</em></h1><p>Jewellery that feels like you. Thoughtfully chosen, beautifully timeless, made to shine with every version of yourself.</p><button className="button dark" onClick={() => document.getElementById('shop')?.scrollIntoView({ behavior: 'smooth' })}>Discover the collection <ArrowRight size={16}/></button></div>
           <div className="hero-image"><img src="https://images.unsplash.com/photo-1603974372039-adc49044b6bd?q=80&w=734&auto=format&fit=crop&ixlib=rb-4.1.0&ixid=NHwxMjA3fDA%3D" alt="Elegant gold jewellery on a warm neutral background"/><div className="image-note">A golden kind of everyday <span>VELORA · 01</span></div></div>
         </section>
 
@@ -163,7 +170,7 @@ export default function App() {
 
       {page === 'cart' && <section className="cart-page"><span className="eyebrow">YOUR LITTLE TREASURES</span><h1>Your <em>shopping bag.</em></h1>{cart.length === 0 ? <div className="empty-cart"><p>Your bag is waiting for something beautiful.</p><button className="button dark" onClick={() => go('home')}>Explore the collection <ArrowRight size={16}/></button></div> : <div className="cart-layout"><div className="cart-items">{cart.map(item => <div className="cart-item" key={item.id}><img src={item.image} alt={item.name}/><div className="cart-item-info"><h3>{item.name}</h3><span>{money(item.price)}</span><div className="quantity"><button onClick={() => updateQuantity(item.id, -1)}><Minus size={13}/></button><span>{item.quantity}</span><button onClick={() => updateQuantity(item.id, 1)}><Plus size={13}/></button></div></div><button className="remove" onClick={() => removeFromCart(item.id)} aria-label="Remove item"><Trash2 size={17}/></button></div>)}</div><div className="checkout-card"><h2>Order summary</h2><div className="summary-row"><span>Subtotal</span><span>{money(cartTotal)}</span></div><div className="summary-row"><span>Delivery</span><span>Calculated later</span></div><div className="summary-total"><span>Total</span><strong>{money(cartTotal)}</strong></div><form className="checkout-form" onSubmit={submitOrder}><label>Full name<input required value={checkout.customer_name} onChange={e => setCheckout({...checkout, customer_name: e.target.value})}/></label><label>Phone number<input required value={checkout.phone} onChange={e => setCheckout({...checkout, phone: e.target.value})}/></label><label>Delivery address<textarea required value={checkout.address} onChange={e => setCheckout({...checkout, address: e.target.value})}/></label><button className="button dark full">Place my order <ArrowRight size={16}/></button></form><small>No payment required for this demo.</small></div></div>}</section>}
 
-      {page === 'admin' && <section className="admin-page"><span className="eyebrow">VELORA / STORE MANAGEMENT</span><h1>Product <em>atelier.</em></h1><p className="admin-note">Add, edit or remove pieces from your shop. Changes are saved in PostgreSQL when the API is running.</p><form className="admin-form" onSubmit={saveProduct}><h2>{editing ? 'Edit a piece' : 'Add a new piece'}</h2><label>Product name<input required value={form.name} onChange={e => setForm({...form, name:e.target.value})}/></label><label>Price (DA)<input required type="number" min="0" value={form.price} onChange={e => setForm({...form, price:e.target.value})}/></label><label>Image URL<input required value={form.image} onChange={e => setForm({...form, image:e.target.value})}/></label><label>Category<select value={form.category_id} onChange={e => setForm({...form, category_id:e.target.value})}>{categories.filter(c => c !== 'All').map((c, i) => <option key={c} value={i + 1}>{c}</option>)}</select></label><label>Description<textarea value={form.description} onChange={e => setForm({...form, description:e.target.value})}/></label><div className="admin-buttons"><button className="button dark">{editing ? 'Save changes' : 'Add product'}</button>{editing && <button type="button" className="button outline" onClick={() => { setEditing(null); setForm({ name:'',price:'',image:'',description:'',category_id:1 }); }}>Cancel</button>}</div></form><h2 className="admin-list-title">Your products</h2><div className="admin-list">{products.map(p => <div key={p.id}><img src={p.image} alt=""/><span>{p.name}</span><strong>{money(p.price)}</strong><button onClick={() => editProduct(p)}>Edit</button><button className="danger" onClick={() => deleteProduct(p.id)}>Delete</button></div>)}</div></section>}
+      {page === 'admin' && <section className="admin-page"><span className="eyebrow">VELORA / STORE MANAGEMENT</span><h1>Product <em>atelier.</em></h1><p className="admin-note">Add, edit or remove pieces from your shop. Changes are saved in PostgreSQL when the API is running.</p><form className="admin-form" onSubmit={saveProduct}><h2>{editing ? 'Edit a piece' : 'Add a new piece'}</h2><label>Product name<input required value={form.name} onChange={e => setForm({...form, name:e.target.value})}/></label><label>Price (DA)<input required type="number" min="0" value={form.price} onChange={e => setForm({...form, price:e.target.value})}/></label><label>Image URL<input required value={form.image} onChange={e => setForm({...form, image:e.target.value})}/></label><label>Category<select required value={form.category_id} onChange={e => setForm({...form, category_id:e.target.value})}>{adminCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label>Description<textarea value={form.description} onChange={e => setForm({...form, description:e.target.value})}/></label><div className="admin-buttons"><button className="button dark">{editing ? 'Save changes' : 'Add product'}</button>{editing && <button type="button" className="button outline" onClick={() => { setEditing(null); setForm({ name:'',price:'',image:'',description:'',category_id:adminCategories[0]?.id ?? '' }); }}>Cancel</button>}</div></form><h2 className="admin-list-title">Your products</h2><div className="admin-list">{products.map(p => <div key={p.id}><img src={p.image} alt=""/><span>{p.name}</span><strong>{money(p.price)}</strong><button onClick={() => editProduct(p)}>Edit</button><button className="danger" onClick={() => deleteProduct(p.id)}>Delete</button></div>)}</div></section>}
 
       <footer className="footer"><div className="footer-main"><div><button className="logo footer-logo" onClick={() => go('home')}>VELORA<span>JEWELLERY</span></button><p>Jewellery for the moments<br/>that matter. And all the ones in between.</p><div className="social"><Instagram size={17}/><Heart size={17}/></div></div><div className="footer-links"><span>EXPLORE</span><button onClick={() => go('home')}>Home</button><button onClick={() => go('home')}>The collection</button><button onClick={() => go('cart')}>Your shopping bag</button><button onClick={() => go('admin')}>Store admin ↗</button></div><div className="footer-links"><span>THE VELORA NOTE</span><p>Thoughtful pieces.<br/>Timeless little treasures.</p><small>Made with love, for you.</small></div></div><div className="footer-bottom"><span>© 2026 VELORA Jewellery</span><span>Designed with a little love & a lot of gold</span></div></footer>
     </>
